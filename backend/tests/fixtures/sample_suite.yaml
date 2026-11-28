@@ -1,0 +1,21 @@
+# Small suite used by the tests. With tests.fake_agents:support_agent,
+# refund-policy passes and weather-tool fails (the agent never calls the weather tool).
+name: sample-support
+agent_defaults: { timeout_s: 10 }
+cases:
+  - id: refund-policy
+    input: "What is your refund policy for damaged items?"
+    expected: "Mentions 30-day refund and photo proof"
+    checks:
+      - { type: contains, value: "30" }
+      - { type: max_steps, value: 6 }
+      - { type: tool_called, value: policy_lookup }
+      - { type: llm_judge, rubric: "correctness, helpfulness, faithfulness", pass_threshold: 0.7 }
+    tags: [policy]
+
+  - id: weather-tool
+    input: "What's the weather in Pune today?"
+    checks:
+      - { type: tool_called, value: weather }
+      - { type: not_contains, value: "refund" }
+    tags: [tools]
