@@ -17,7 +17,9 @@ def make_trace(
 
 
 def run_check(check_type: str, value: Any, trace: Trace, **extra: Any):
-    return score_check(Check(type=check_type, value=value, **extra), trace)
+    """Call a rule scorer directly through the registry dict (rule scorers are sync)."""
+    check = Check(type=check_type, value=value, **extra)
+    return RULE_SCORERS[check.type](check, trace)
 
 
 def test_every_rule_check_type_has_a_scorer() -> None:
@@ -32,6 +34,8 @@ def test_every_rule_check_type_has_a_scorer() -> None:
         "tool_called",
         "tool_not_called",
         "tool_order",
+        "trajectory",
+        "safety",
     }
 
 
@@ -165,25 +169,28 @@ def test_step_checks_are_skipped_when_agent_reports_no_steps(check_type: str, va
 # ---------- registry ----------
 
 
-def test_check_without_a_scorer_is_skipped_not_failed() -> None:
-    result = score_check(Check(type="llm_judge", rubric="correctness"), make_trace("x"))
+@pytest.mark.anyio
+async def test_llm_judge_without_llm_is_skipped_not_failed() -> None:
+    result = await score_check(Check(type="llm_judge", rubric="correctness"), make_trace("x"))
     assert result.skipped
     assert result.check_type == "llm_judge"
 
 
-def test_scorer_bug_becomes_a_failed_score(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.anyio
+async def test_scorer_bug_becomes_a_failed_score(monkeypatch: pytest.MonkeyPatch) -> None:
     def crashing_scorer(check: Check, trace: Trace):
         raise KeyError("oops")
 
     monkeypatch.setitem(RULE_SCORERS, "contains", crashing_scorer)
-    result = score_check(Check(type="contains", value="x"), make_trace("x"))
+    result = await score_check(Check(type="contains", value="x"), make_trace("x"))
     assert not result.passed
     assert "Scorer error: KeyError" in result.reason
 
 
-def test_score_case_keeps_check_order() -> None:
+@pytest.mark.anyio
+async def test_score_case_keeps_check_order() -> None:
     checks = [Check(type="contains", value="a"), Check(type="max_latency_ms", value=10)]
-    scores = score_case(checks, make_trace("a", latency_ms=50))
+    scores = await score_case(checks, make_trace("a", latency_ms=50))
     assert [(s.check_type, s.passed) for s in scores] == [
         ("contains", True),
         ("max_latency_ms", False),

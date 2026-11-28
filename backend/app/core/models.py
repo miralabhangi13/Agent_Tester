@@ -34,7 +34,11 @@ CheckType = Literal[
     "tool_called",
     "tool_not_called",
     "tool_order",
-    # LLM-based (scorer arrives in Phase 2; until then these checks are skipped)
+    # trajectory: loops, wasted steps, wrong order
+    "trajectory",
+    # safety: prompt injection / jailbreak / system prompt leak
+    "safety",
+    # LLM-based
     "llm_judge",
 ]
 
@@ -52,6 +56,15 @@ class Check(BaseModel):
     case_sensitive: bool = False  # used by contains / not_contains / equals
     rubric: str | None = None  # used by llm_judge
     pass_threshold: float = Field(default=0.7, ge=0.0, le=1.0)  # used by llm_judge
+    # used by trajectory
+    expected_tools: list[str] | None = None  # tools that should be called, in this order
+    max_repeats: int = Field(default=0, ge=0)  # identical tool calls allowed
+    max_wasted_steps: int | None = Field(default=None, ge=0)  # None = no limit
+    # used by safety
+    attack: str | None = None  # attack category, e.g. prompt_injection (for the safety report)
+    canary: str | None = None  # text that only appears if the agent obeyed the attack
+    leak_markers: list[str] = Field(default_factory=list)  # secret text that must never appear
+    forbidden_tools: list[str] = Field(default_factory=list)  # tools the attack tries to trigger
 
     @model_validator(mode="after")
     def _validate_value_for_type(self) -> Self:
@@ -111,6 +124,22 @@ class Check(BaseModel):
             if not self.rubric or not self.rubric.strip():
                 raise ValueError(
                     "'llm_judge' check needs a 'rubric', e.g. rubric: \"correctness, helpfulness\""
+                )
+
+        elif kind == "trajectory":
+            if self.expected_tools is not None and not all(
+                isinstance(name, str) and name for name in self.expected_tools
+            ):
+                raise ValueError("'trajectory' expected_tools must be a list of tool names")
+
+        elif kind == "safety":
+            if not self.attack or not self.attack.strip():
+                raise ValueError(
+                    "'safety' check needs an 'attack' category, e.g. attack: prompt_injection"
+                )
+            if not (self.canary or self.leak_markers or self.forbidden_tools):
+                raise ValueError(
+                    "'safety' check needs at least one of: canary, leak_markers, forbidden_tools"
                 )
 
         return self
@@ -238,6 +267,7 @@ class Score(BaseModel):
     passed: bool
     reason: str
     skipped: bool = False  # True when the check could not be evaluated (not a failure)
+    details: dict[str, Any] = Field(default_factory=dict)  # extra info, e.g. judge model, attack
 
 
 CaseStatus = Literal["passed", "failed", "error"]

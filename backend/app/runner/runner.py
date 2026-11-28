@@ -12,9 +12,9 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from app.adapters.base import AgentAdapter, AgentCallError
+from app.core.limits import RateLimiter, backoff_delay
 from app.core.models import AgentResponse, Case, CaseResult, RunSummary, Suite, Trace
-from app.runner.limits import RateLimiter, backoff_delay
-from app.scorers.registry import score_case
+from app.scorers.registry import ScoringContext, score_case
 
 # Called after every finished case. Phase 3 will use it to save progress to the DB.
 ResultCallback = Callable[[CaseResult], Awaitable[None] | None]
@@ -42,17 +42,28 @@ async def run_suite(
     adapter: AgentAdapter,
     config: RunnerConfig | None = None,
     on_result: ResultCallback | None = None,
+    scoring: ScoringContext | None = None,
+    cases: list[Case] | None = None,
 ) -> RunSummary:
-    """Run every case in the suite and return the summary (results in suite order)."""
+    """Run the suite's cases (or only `cases`, e.g. when resuming) and return the summary.
+
+    Results come back in suite order.
+    """
     config = config or RunnerConfig()
     semaphore = asyncio.Semaphore(config.concurrency)
     limiter = RateLimiter(config.requests_per_minute) if config.requests_per_minute else None
     started = time.perf_counter()
+    to_run = suite.cases if cases is None else cases
 
     async def run_one(case: Case) -> CaseResult:
         async with semaphore:
             result = await run_case(
-                case, adapter, timeout_s=suite.timeout_for(case), config=config, limiter=limiter
+                case,
+                adapter,
+                timeout_s=suite.timeout_for(case),
+                config=config,
+                limiter=limiter,
+                scoring=scoring,
             )
         if on_result is not None:
             maybe_awaitable = on_result(result)
@@ -62,7 +73,7 @@ async def run_suite(
 
     # gather() runs all cases concurrently (the semaphore limits how many at once)
     # and returns results in the same order as the cases.
-    results = await asyncio.gather(*(run_one(case) for case in suite.cases))
+    results = await asyncio.gather(*(run_one(case) for case in to_run))
     return RunSummary(
         suite_name=suite.name,
         agent_name=adapter.name,
@@ -78,6 +89,7 @@ async def run_case(
     timeout_s: float,
     config: RunnerConfig,
     limiter: RateLimiter | None = None,
+    scoring: ScoringContext | None = None,
 ) -> CaseResult:
     """Run one case with retries. Never raises: any failure becomes an "error" result."""
     attempts = 0
@@ -136,7 +148,7 @@ async def run_case(
         usage=response.usage,
         latency_ms=latency_ms,
     )
-    scores = score_case(case.checks, trace)
+    scores = await score_case(case.checks, trace, case, scoring)
     # Skipped checks don't count. A case with no (runnable) checks passes if the call worked.
     passed = all(score.passed for score in scores if not score.skipped)
     return CaseResult(

@@ -9,8 +9,8 @@ from typing import Any
 import pytest
 
 from app.adapters.base import AgentCallError
+from app.core.limits import RateLimiter, backoff_delay
 from app.core.models import AgentResponse, Case, CaseResult, Check, Suite
-from app.runner.limits import RateLimiter, backoff_delay
 from app.runner.runner import RunnerConfig, run_suite
 
 pytestmark = pytest.mark.anyio
