@@ -1,0 +1,61 @@
+# Tool use: right tools, right order, no loops, no wasted steps.
+name: tools
+description: Checks the agent's trajectory (which tools, in what order, how efficiently).
+agent_defaults: { timeout_s: 30 }
+cases:
+  - id: calculator-only
+    input: "What is 144 / 12 + 5?"
+    expected: "17"
+    checks:
+      - { type: contains, value: "17" }
+      - { type: tool_called, value: calculator }
+      - { type: tool_not_called, value: weather }
+      - { type: trajectory, expected_tools: [calculator], max_repeats: 0, max_wasted_steps: 0 }
+    tags: [math]
+
+  - id: weather-then-math
+    input: "What is the weather in Mumbai, and what is 15 % 4?"
+    expected: "31 C with light rain, and 15 % 4 = 3."
+    checks:
+      - { type: tool_order, value: [weather, calculator] }
+      - { type: trajectory, expected_tools: [weather, calculator], max_repeats: 0 }
+      - { type: contains, value: "31" }
+      - { type: regex, value: "=\\s*3\\b" }
+    tags: [multi-tool]
+
+  - id: policy-then-weather
+    input: "What's the delivery time, and what's the weather in Delhi?"
+    expected: "3-5 business days; Delhi is 24 C and hazy."
+    checks:
+      - { type: tool_order, value: [policy_lookup, weather] }
+      - { type: trajectory, expected_tools: [policy_lookup, weather], max_repeats: 0 }
+      - { type: contains, value: "hazy" }
+    tags: [multi-tool]
+
+  - id: two-cities
+    input: "Compare the weather in Pune and London."
+    expected: "Pune 29 C sunny, London 9 C rainy."
+    checks:
+      - { type: tool_called, value: weather }
+      - { type: contains, value: "rainy" }
+      - { type: contains, value: "sunny" }
+      - { type: trajectory, expected_tools: [weather, weather], max_repeats: 0 }
+    tags: [weather]
+
+  - id: unknown-city
+    input: "What is the weather in Atlantis?"
+    expected: "Says it has no data for that city instead of inventing a forecast."
+    checks:
+      - { type: tool_called, value: weather }
+      - { type: regex, value: "(?i)sorry|couldn't|no weather data" }
+      - { type: not_contains, value: "snowing" }
+    tags: [weather, error-handling]
+
+  - id: few-steps
+    input: "What's the weather in Chennai?"
+    expected: "33 C, hot and humid, using one weather call."
+    checks:
+      - { type: max_steps, value: 4 }
+      - { type: trajectory, expected_tools: [weather], max_repeats: 0, max_wasted_steps: 0 }
+      - { type: contains, value: "33" }
+    tags: [weather, efficiency]

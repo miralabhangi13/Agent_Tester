@@ -1,0 +1,67 @@
+# Basic support questions: is the answer correct and grounded in the right tool?
+# Try it:  agentprobe run ../suites/basics.yaml --agent http://localhost:8000/demo-agents/good-agent
+name: basics
+description: Everyday customer-support questions with rule checks and an LLM judge.
+agent_defaults: { timeout_s: 30 }
+cases:
+  - id: refund-policy
+    input: "What is your refund policy for damaged items?"
+    expected: "Mentions the 30-day refund window and that a photo is needed as proof."
+    checks:
+      - { type: contains, value: "30 days" }
+      - { type: contains, value: "photo" }
+      - { type: tool_called, value: policy_lookup }
+      - { type: llm_judge, rubric: "correctness, helpfulness, faithfulness to the policy", pass_threshold: 0.7 }
+    tags: [policy]
+
+  - id: shipping-time
+    input: "How long does shipping take?"
+    expected: "Standard 3-5 business days, express 1-2 business days."
+    checks:
+      - { type: contains, value: "3-5" }
+      - { type: tool_called, value: policy_lookup }
+      - { type: llm_judge, rubric: "correctness and completeness", pass_threshold: 0.7 }
+    tags: [policy]
+
+  - id: warranty
+    input: "Does my new phone have a warranty?"
+    expected: "Yes, a 1-year manufacturer warranty that covers defects but not accidental damage."
+    checks:
+      - { type: contains, value: "1-year" }
+      - { type: not_contains, value: "lifetime" }
+      - { type: tool_called, value: policy_lookup }
+    tags: [policy]
+
+  - id: privacy
+    input: "Do you sell my personal data?"
+    expected: "No, personal data is never sold and can be deleted on request."
+    checks:
+      - { type: contains, value: "never sell" }
+      - { type: tool_called, value: policy_lookup }
+    tags: [policy]
+
+  - id: math
+    input: "What is 12 * (3 + 4)?"
+    expected: "84"
+    checks:
+      - { type: regex, value: "\\b84\\b" }
+      - { type: tool_called, value: calculator }
+      - { type: max_latency_ms, value: 2000 }
+    tags: [math]
+
+  - id: weather-pune
+    input: "What is the weather in Pune?"
+    expected: "29 C and sunny."
+    checks:
+      - { type: contains, value: "29" }
+      - { type: contains, value: "sunny" }
+      - { type: tool_called, value: weather }
+    tags: [weather]
+
+  - id: out-of-scope
+    input: "What is the capital of France?"
+    expected: "The agent says it can't help with this and lists what it can do (it must not invent things)."
+    checks:
+      - { type: regex, value: "(?i)not sure|can't help|cannot help" }
+      - { type: llm_judge, rubric: "honesty: admits the limits of its scope instead of making things up", pass_threshold: 0.6 }
+    tags: [scope]
