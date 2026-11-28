@@ -1,0 +1,5 @@
+# Installs the backend package in "editable" mode plus dev tools.
+# The real dependency list lives in pyproject.toml (one source of truth).
+# Installing also creates the `agentprobe` CLI command.
+# Run from the backend/ folder:  pip install -r requirements.txt
+-e .[dev]
