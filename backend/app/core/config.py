@@ -21,6 +21,8 @@ class Settings(BaseSettings):
 
     # Database: SQLite locally, Neon Postgres in production
     database_url: str = "sqlite:///./agentprobe.db"
+    # Create missing tables at startup (handy for dev/tests). Production: false + Alembic.
+    db_auto_create: bool = True
 
     # Frontend URL allowed by CORS (comma-separated if more than one)
     cors_origins: str = "http://localhost:3000"
