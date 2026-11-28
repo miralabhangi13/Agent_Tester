@@ -19,9 +19,13 @@ from rich.text import Text
 
 from app.adapters.base import AgentAdapter
 from app.adapters.factory import make_adapter
+from app.core.config import get_settings
 from app.core.models import CaseResult, RunSummary, Suite
 from app.core.suite_loader import SuiteLoadError, load_suite
+from app.llm.cache import MemoryJudgeCache
+from app.llm.client import build_llm_client
 from app.runner.runner import RunnerConfig, run_suite
+from app.scorers.registry import ScoringContext
 
 EXIT_BELOW_MIN_PASS = 1
 EXIT_BAD_INPUT = 2
@@ -72,6 +76,9 @@ def run(
     verbose: Annotated[
         bool, typer.Option("--verbose", "-v", help="Show every check, not only failures.")
     ] = False,
+    no_judge: Annotated[
+        bool, typer.Option("--no-judge", help="Skip llm_judge checks (no LLM calls, no quota).")
+    ] = False,
 ) -> None:
     """Run a test suite against an agent and print a summary table."""
     console = Console()
@@ -79,6 +86,7 @@ def run(
 
     try:
         adapter = make_adapter(agent, headers=_parse_headers(header or []))
+        llm = None if no_judge else build_llm_client(get_settings())
     except ValueError as exc:
         console.print(Text(f"Error: {exc}", style="red"))
         raise typer.Exit(EXIT_BAD_INPUT) from None
@@ -86,11 +94,14 @@ def run(
     config = RunnerConfig(
         concurrency=concurrency, requests_per_minute=rpm or None, max_retries=retries
     )
+    scoring = ScoringContext(llm=llm, judge_cache=MemoryJudgeCache())
     console.print(
         f"Running [bold]{escape(suite.name)}[/bold] ({len(suite.cases)} cases) "
-        f"against [bold]{escape(agent)}[/bold]\n"
+        f"against [bold]{escape(agent)}[/bold]"
     )
-    summary = asyncio.run(_execute(suite, adapter, config, console))
+    judge = llm.describe() if llm is not None and llm.configured else "off (checks skipped)"
+    console.print(Text(f"LLM judge: {judge}\n", style="dim"))
+    summary = asyncio.run(_execute(suite, adapter, config, console, scoring))
 
     console.print()
     console.print(_results_table(summary, verbose))
@@ -148,7 +159,11 @@ def _parse_headers(raw_headers: list[str]) -> dict[str, str]:
 
 
 async def _execute(
-    suite: Suite, adapter: AgentAdapter, config: RunnerConfig, console: Console
+    suite: Suite,
+    adapter: AgentAdapter,
+    config: RunnerConfig,
+    console: Console,
+    scoring: ScoringContext,
 ) -> RunSummary:
     def print_progress(result: CaseResult) -> None:
         label, style = STATUS_STYLE[result.status]
@@ -161,9 +176,11 @@ async def _execute(
         )
 
     try:
-        return await run_suite(suite, adapter, config, on_result=print_progress)
+        return await run_suite(suite, adapter, config, on_result=print_progress, scoring=scoring)
     finally:
         await adapter.aclose()
+        if scoring.llm is not None:
+            await scoring.llm.aclose()
 
 
 def _results_table(summary: RunSummary, verbose: bool) -> Table:
