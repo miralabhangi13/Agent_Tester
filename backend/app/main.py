@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api import agents, runs, suites
+from app.api import agents, demo, generate, insights, runs, suites
 from app.api.schemas import MetaOut
 from app.core.config import get_settings
 from app.db.session import create_tables, make_engine, make_sessionmaker
@@ -83,6 +83,9 @@ def create_app() -> FastAPI:
     app.include_router(agents.router)
     app.include_router(suites.router)
     app.include_router(runs.router)
+    app.include_router(demo.router)
+    app.include_router(insights.router)
+    app.include_router(generate.router)
     app.include_router(demo_agents_router)
     return app
 
