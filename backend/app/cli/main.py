@@ -4,7 +4,10 @@
     agentprobe run suites/basics.yaml --agent py:my_agents:support_agent --min-pass 0.8
     agentprobe validate suites/basics.yaml
 
-Exit codes: 0 = OK, 1 = pass rate below --min-pass, 2 = bad input (suite, agent, options).
+    agentprobe compare baseline.json candidate.json --max-regressions 0
+
+Exit codes: 0 = OK, 1 = quality gate failed (pass rate below --min-pass, or regressions),
+2 = bad input (suite, agent, options, files).
 """
 
 import asyncio
@@ -19,6 +22,7 @@ from rich.text import Text
 
 from app.adapters.base import AgentAdapter
 from app.adapters.factory import make_adapter
+from app.core.compare import CaseOutcome, compare_cases
 from app.core.config import get_settings
 from app.core.models import CaseResult, RunSummary, Suite
 from app.core.suite_loader import SuiteLoadError, load_suite
@@ -136,7 +140,72 @@ def validate(
     )
 
 
+@app.command()
+def compare(
+    baseline: Annotated[
+        Path, typer.Argument(help="results.json of the baseline run (from run -o).")
+    ],
+    candidate: Annotated[Path, typer.Argument(help="results.json of the new run.")],
+    max_regressions: Annotated[
+        int, typer.Option(min=0, help="Exit with code 1 if more cases than this got worse.")
+    ] = 0,
+) -> None:
+    """Compare two saved runs case by case. Use it in CI to fail the build on regressions."""
+    console = Console()
+    try:
+        old = RunSummary.model_validate_json(baseline.read_text(encoding="utf-8"))
+        new = RunSummary.model_validate_json(candidate.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        console.print(Text(f"Error: could not read results: {exc}", style="red"))
+        raise typer.Exit(EXIT_BAD_INPUT) from None
+
+    rows = compare_cases(_outcomes(old), _outcomes(new))
+    table = Table(
+        title=f"{old.agent_name} -> {new.agent_name} on {new.suite_name}", title_justify="left"
+    )
+    for column in ("Case", "Change", "Before", "After", "Score delta"):
+        table.add_column(column)
+    styles = {"regression": "bold red", "fixed": "green", "still_failing": "yellow"}
+    for row in rows:
+        if row.change == "still_passing":
+            continue
+        delta = "-" if row.score_delta is None else f"{row.score_delta:+.2f}"
+        table.add_row(
+            Text(row.case_key),
+            Text(row.change, style=styles.get(row.change, "")),
+            row.a_status or "-",
+            row.b_status or "-",
+            delta,
+        )
+    regressions = sum(1 for row in rows if row.change == "regression")
+    fixes = sum(1 for row in rows if row.change == "fixed")
+    if table.row_count:
+        console.print(table)
+    console.print(
+        Text(
+            f"Pass rate {old.pass_rate:.1%} -> {new.pass_rate:.1%} "
+            f"({new.pass_rate - old.pass_rate:+.1%})  |  "
+            f"regressions {regressions}  |  fixes {fixes}"
+        )
+    )
+    if regressions > max_regressions:
+        console.print(
+            Text(
+                f"FAILED: {regressions} regression(s), allowed {max_regressions}", style="bold red"
+            )
+        )
+        raise typer.Exit(EXIT_BELOW_MIN_PASS)
+    console.print(Text("OK: no regressions beyond the allowed limit", style="bold green"))
+
+
 # ---------- helpers ----------
+
+
+def _outcomes(summary: RunSummary) -> list[CaseOutcome]:
+    return [
+        CaseOutcome(r.case_id, r.input, r.status, r.score, r.trace.latency_ms)
+        for r in summary.results
+    ]
 
 
 def _load_or_exit(path: Path, console: Console) -> Suite:
