@@ -47,6 +47,8 @@ class Settings(BaseSettings):
 
     # Demo agents: "scripted" (deterministic, free) or "llm" (real LLM agent)
     demo_agent_mode: str = "scripted"
+    # Folder with the example suites used by /api/demo/seed ("" = <repo>/suites)
+    suites_dir: str = ""
 
     def fallback_list(self) -> list[str]:
         return [p.strip() for p in self.llm_fallback_providers.split(",") if p.strip()]
