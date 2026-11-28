@@ -8,6 +8,7 @@ command works locally (SQLite) and on Render (Neon Postgres):
 """
 
 import asyncio
+import sys
 from logging.config import fileConfig
 
 from alembic import context
@@ -62,6 +63,11 @@ async def run_async_migrations() -> None:
 
 
 def run_migrations_online() -> None:
+    if sys.platform == "win32" and config.get_main_option("sqlalchemy.url", "").startswith(
+        "postgresql"
+    ):
+        # psycopg's async mode can't use Windows' default (Proactor) event loop.
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
     asyncio.run(run_async_migrations())
 
 

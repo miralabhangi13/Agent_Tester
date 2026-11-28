@@ -1,0 +1,45 @@
+# Render Blueprint for the AgentProbe API (free web service).
+# Render: New + -> Blueprint -> pick this repo. Values marked `sync: false` are secrets you type in
+# the Render dashboard (they are never stored in git). See docs/deploy.md for every step.
+services:
+  - type: web
+    name: agentprobe-api
+    runtime: python
+    plan: free
+    # Commands run from the repo root, so ../suites (the example suites) is available.
+    buildCommand: cd backend && pip install -r requirements.txt
+    # Apply database migrations, then start the API on Render's port.
+    startCommand: cd backend && alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: ENVIRONMENT
+        value: production
+      - key: DATABASE_URL # Neon connection string
+        sync: false
+      - key: DB_AUTO_CREATE # tables come from Alembic in production
+        value: "false"
+      - key: SEED_DEMO_ON_STARTUP # empty database -> demo agents, suites and runs
+        value: "true"
+      - key: CORS_ORIGINS # your Vercel URL, e.g. https://agentprobe.vercel.app
+        sync: false
+      - key: LLM_PROVIDER
+        value: groq
+      - key: JUDGE_MODEL
+        sync: false
+      - key: AGENT_MODEL
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: LLM_FALLBACK_PROVIDERS
+        value: gemini
+      - key: GEMINI_MODEL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: LLM_RPM
+        value: "20"
+      - key: DEMO_AGENT_MODE
+        value: scripted
