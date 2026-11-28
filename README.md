@@ -185,7 +185,7 @@ Exit codes: `0` OK · `1` quality gate failed (pass rate or regressions) · `2` 
 
 ```bash
 cd backend && pytest -q --cov        # 224 tests, 96% coverage
-cd frontend && npm run lint && npx tsc --noEmit && npm run build
+cd frontend && npm run lint && npm run typecheck && npm run build
 ```
 
 ### CI

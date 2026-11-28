@@ -26,10 +26,11 @@ jobs:
     env:
       GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
       JUDGE_MODEL: ${{ vars.JUDGE_MODEL }}
-      JUDGE_FLAG: ${{ secrets.GROQ_API_KEY && vars.JUDGE_MODEL && '' || '--no-judge' }}
+      # '--no-judge' unless BOTH the key and the model are set (an empty string counts as false)
+      JUDGE_FLAG: ${{ (secrets.GROQ_API_KEY == '' || vars.JUDGE_MODEL == '') && '--no-judge' || '' }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -68,8 +69,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
