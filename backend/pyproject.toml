@@ -26,7 +26,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.2", "ruff>=0.5"]
+dev = ["pytest>=8.2", "pytest-cov>=5", "ruff>=0.5"]
 
 # Creates the `agentprobe` command when the package is installed.
 [project.scripts]
@@ -49,3 +49,13 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.ruff.lint.isort]
 # The local alembic/ folder holds migrations; the `alembic` package itself is third-party.
 known-third-party = ["alembic"]
+
+[tool.coverage.run]
+source = ["app"]
+# Async SQLAlchemy resumes our code inside greenlets; without this, coverage misses those lines.
+concurrency = ["greenlet", "thread"]
+omit = ["app/cli/__main__.py"]
+
+[tool.coverage.report]
+show_missing = false
+skip_covered = false
