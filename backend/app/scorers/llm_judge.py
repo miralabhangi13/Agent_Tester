@@ -129,7 +129,7 @@ async def score_llm_judge(
                 score=0.0,
                 passed=False,
                 reason=f"LLM judge failed: {exc}",
-                details=details,
+                details={**details, "error": True},
             )
         if verdict is None:
             return Score(
@@ -137,7 +137,7 @@ async def score_llm_judge(
                 score=0.0,
                 passed=False,
                 reason=f"LLM judge returned invalid JSON twice ({last_problem})",
-                details=details,
+                details={**details, "error": True},
             )
         if cache is not None:
             await cache.set(key, {**verdict.model_dump(), "model": details.get("judge_model")})

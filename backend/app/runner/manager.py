@@ -37,7 +37,7 @@ class RunManager:
         agent_rpm: int | None = 60,
     ) -> None:
         self._sessionmaker = sessionmaker
-        self._llm = llm
+        self.llm = llm
         self._demo_mode = demo_mode
         self._agent_rpm = agent_rpm
         self._tasks: dict[int, asyncio.Task[None]] = {}
@@ -124,10 +124,10 @@ class RunManager:
                 agent_url, agent_headers = agent.url, dict(agent.headers or {})
 
             adapter = make_adapter(
-                agent_url, agent_headers or None, llm=self._llm, demo_mode=self._demo_mode
+                agent_url, agent_headers or None, llm=self.llm, demo_mode=self._demo_mode
             )
             scoring = ScoringContext(
-                llm=self._llm if judge_enabled else None,
+                llm=self.llm if judge_enabled else None,
                 judge_cache=SqlJudgeCache(self._sessionmaker),
             )
             config = RunnerConfig(concurrency=concurrency, requests_per_minute=self._agent_rpm)
