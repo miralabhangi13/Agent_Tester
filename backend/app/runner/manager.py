@@ -66,6 +66,11 @@ class RunManager:
             with contextlib.suppress(asyncio.CancelledError):
                 await task
 
+    async def wait_all(self) -> None:
+        """Wait for every active run (tests, and the CLI-style seed)."""
+        for run_id in list(self._tasks):
+            await self.wait(run_id)
+
     async def cancel(self, run_id: int) -> bool:
         task = self._tasks.get(run_id)
         if task is None:

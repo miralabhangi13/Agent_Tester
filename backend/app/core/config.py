@@ -49,6 +49,8 @@ class Settings(BaseSettings):
     demo_agent_mode: str = "scripted"
     # Folder with the example suites used by /api/demo/seed ("" = <repo>/suites)
     suites_dir: str = ""
+    # Production: fill an EMPTY database with demo agents, suites and runs at startup
+    seed_demo_on_startup: bool = False
 
     def fallback_list(self) -> list[str]:
         return [p.strip() for p in self.llm_fallback_providers.split(",") if p.strip()]

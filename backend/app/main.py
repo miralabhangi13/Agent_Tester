@@ -36,6 +36,12 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     recovered = await app.state.runs.recover_interrupted()
     if recovered:
         logger.warning("Marked %d unfinished run(s) as interrupted", recovered)
+    if settings.seed_demo_on_startup:
+        seeded = await demo.seed_if_empty(app.state.sessionmaker, app.state.runs)
+        if seeded:
+            logger.warning(
+                "Empty database: seeded demo data, started %d runs", len(seeded.runs_started)
+            )
     yield
     await app.state.runs.shutdown()  # active runs become 'interrupted' (resumable)
     await app.state.llm.aclose()

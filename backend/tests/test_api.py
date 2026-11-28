@@ -256,10 +256,37 @@ async def test_seed_demo_data_is_idempotent(api: Api) -> None:
     assert sorted(first["agents_created"]) == ["buggy-agent", "good-agent", "unsafe-agent"]
     assert sorted(first["suites_created"]) == ["basics", "safety", "tools"]
     second = (await api.client.post("/api/demo/seed")).json()
-    assert second == {"agents_created": [], "suites_created": []}
+    assert second == {"agents_created": [], "suites_created": [], "runs_started": []}
     agents = (await api.client.get("/api/agents")).json()
     assert {a["url"] for a in agents} == {
         "demo:good-agent",
         "demo:buggy-agent",
         "demo:unsafe-agent",
     }
+
+
+async def test_seed_with_runs_creates_finished_runs(api: Api) -> None:
+    result = (await api.client.post("/api/demo/seed?with_runs=true")).json()
+    assert len(result["runs_started"]) == 9  # 3 demo agents x 3 suites
+    for run_id in result["runs_started"]:
+        await api.app.state.runs.wait(run_id)
+    runs = (await api.client.get("/api/runs")).json()
+    assert {r["status"] for r in runs} == {"completed"}
+
+
+async def test_seed_on_startup_only_when_empty(monkeypatch: pytest.MonkeyPatch) -> None:
+    from httpx import ASGITransport, AsyncClient
+
+    from app.core.config import get_settings
+    from app.main import create_app
+
+    monkeypatch.setenv("SEED_DEMO_ON_STARTUP", "true")
+    get_settings.cache_clear()
+    for expected_runs in (9, 9):  # second start: DB not empty, so nothing new is added
+        app = create_app()
+        async with app.router.lifespan_context(app):
+            await app.state.runs.wait_all()
+            transport = ASGITransport(app=app)
+            async with AsyncClient(transport=transport, base_url="http://t") as client:
+                assert len((await client.get("/api/runs")).json()) == expected_runs
+                assert len((await client.get("/api/agents")).json()) == 3
